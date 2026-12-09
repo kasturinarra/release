@@ -82,6 +82,61 @@ load_secrets() {
     fi
 }
 
+# Narrow RELEASE_VERSIONS to the versions a release PR actually touches.
+#
+# Release PRs edit files under releases/, named after the release they ship,
+# using either separator style:
+#   releases/lvm-operator-catalog-4.22.1.yaml              -> 4.22
+#   releases/lvm-operator-rhba-v4.22.1.yaml                -> 4.22
+#   releases/lvm-operator-catalog-4-14-5.yaml              -> 4.14
+#   releases/lvm-operator-catalog-4-21-20260209-175628.yaml-> 4.21
+#
+# Only presubmits are narrowed; the periodic run keeps its full sweep across
+# every configured release. Any failure to derive versions is non-fatal and
+# leaves the configured RELEASE_VERSIONS untouched.
+detect_pr_release_versions() {
+    # Disable command tracing so the token in the API call is not logged,
+    # and restore it when the function returns
+    trap 'set -x' RETURN
+    set +x
+
+    if [ "${JOB_TYPE:-}" != "presubmit" ]; then
+        echo "Not a presubmit; analyzing configured releases: ${RELEASE_VERSIONS}"
+        return 0
+    fi
+
+    if [ -z "${PULL_NUMBER:-}" ] || [ -z "${GITHUB_TOKEN:-}" ]; then
+        echo "WARNING: PULL_NUMBER or GitHub token unavailable; analyzing configured releases: ${RELEASE_VERSIONS}"
+        return 0
+    fi
+
+    local changed_files
+    if ! changed_files=$(curl -sSf --retry 3 --max-time 60 \
+            -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/pulls/${PULL_NUMBER}/files?per_page=100" \
+            | jq -r '.[].filename'); then
+        echo "WARNING: could not list files changed by PR #${PULL_NUMBER}; analyzing configured releases: ${RELEASE_VERSIONS}"
+        return 0
+    fi
+
+    local detected
+    detected=$(echo "${changed_files}" \
+        | grep -oE 'releases/lvm-operator-(catalog|rhba)-v?[0-9]+[.-][0-9]+' \
+        | grep -oE '[0-9]+[.-][0-9]+$' \
+        | tr '-' '.' \
+        | sort -u \
+        | paste -sd, - || true)
+
+    if [ -z "${detected}" ]; then
+        echo "WARNING: PR #${PULL_NUMBER} changed no recognizable releases/ files; analyzing configured releases: ${RELEASE_VERSIONS}"
+        return 0
+    fi
+
+    echo "PR #${PULL_NUMBER} targets release(s) ${detected}; narrowing analysis from: ${RELEASE_VERSIONS}"
+    RELEASE_VERSIONS="${detected}"
+}
+
 # The procedure to copy reports and session logs to artifacts, executed at exit
 atexit_handler() {
     if [[ -d "${WORKDIR:-}" ]]; then
@@ -206,6 +261,7 @@ trap atexit_handler EXIT TERM INT
 
 load_secrets
 configure_harness
+detect_pr_release_versions
 
 # Use the edge-tooling source pre-installed in the image
 SRC_DIR="${EDGE_TOOLING_DIR}"
