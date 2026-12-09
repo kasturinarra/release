@@ -53,6 +53,11 @@ tests:
     collection: lvms
     group: konflux-bot
     mount_path: /tmp/secret
+- always_run: false
+  as: lvms-ci-doctor
+  optional: true
+  steps:
+    workflow: openshift-edge-tooling-lvms-ci-doctor
 zz_generated_metadata:
   branch: release-management
   org: openshift
