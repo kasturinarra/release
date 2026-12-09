@@ -304,6 +304,13 @@ tests:
           memory: 1Gi
       timeout: 4h0m0s
     workflow: cucushift-installer-rehearse-aws-ipi-mno-lvms
+- always_run: false
+  as: lvms-ci-doctor
+  optional: true
+  steps:
+    env:
+      RELEASE_VERSIONS: "5.0"
+    workflow: openshift-edge-tooling-lvms-ci-doctor
 zz_generated_metadata:
   branch: release-management
   org: openshift

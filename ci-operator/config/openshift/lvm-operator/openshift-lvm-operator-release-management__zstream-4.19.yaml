@@ -275,6 +275,13 @@ tests:
           memory: 1Gi
       timeout: 4h0m0s
     workflow: openshift-e2e-aws-disconnected-lvms-mno
+- always_run: false
+  as: lvms-ci-doctor
+  optional: true
+  steps:
+    env:
+      RELEASE_VERSIONS: "4.19"
+    workflow: openshift-edge-tooling-lvms-ci-doctor
 zz_generated_metadata:
   branch: release-management
   org: openshift
